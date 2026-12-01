@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70;
+    --border: #e4e4e0; --accent: #2f6fed; --chip: #eef2fd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111214; --card: #1a1b1e; --text: #ececef; --muted: #9a9aa2;
+            --border: #2a2b30; --accent: #6b9bff; --chip: #1f2740; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 48px 16px 64px; }
+  header { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin-bottom: 36px; }
+  header img { width: 88px; height: 88px; border-radius: 50%; border: 1px solid var(--border); }
+  h1 { margin: 0; font-size: 28px; }
+  .bio { color: var(--muted); margin: 4px 0 8px; }
+  .meta { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; }
+  input, select { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border);
+                  background: var(--card); color: var(--text); }
+  input { flex: 1 1 220px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+          display: flex; flex-direction: column; gap: 10px; }
+  .card h3 { margin: 0; font-size: 17px; word-break: break-word; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; flex: 1; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag { background: var(--chip); color: var(--accent); font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+  .foot { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+  .status { color: var(--muted); padding: 24px 0; }
+  footer { margin-top: 40px; font-size: 13px; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header id="profile"><div class="status">Đang tải hồ sơ…</div></header>
+
+  <div class="toolbar">
+    <input id="q" placeholder="Tìm dự án…" aria-label="Tìm dự án">
+    <select id="lang" aria-label="Ngôn ngữ"><option value="">Tất cả ngôn ngữ</option></select>
+    <select id="sort" aria-label="Sắp xếp">
+      <option value="pushed">Mới cập nhật</option>
+      <option value="stars">Nhiều sao</option>
+      <option value="name">Tên A–Z</option>
+    </select>
+  </div>
+
+  <div id="grid" class="grid"></div>
+  <div id="status" class="status">Đang tải dự án…</div>
+
+  <footer>Dữ liệu lấy trực tiếp từ GitHub — repo mới sẽ tự xuất hiện.</footer>
+</div>
+
+<script>
+  // Tự nhận username từ địa chỉ username.github.io; nếu chạy nơi khác thì dùng giá trị dưới.
+  const FALLBACK_USER = "phamnhuquang06112005-ttb";
+  const host = location.hostname;
+  const USER = host.endsWith(".github.io") ? host.split(".")[0] : FALLBACK_USER;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (d) => new Date(d).toLocaleDateString("vi-VN");
+  let repos = [];
+
+  async function load() {
+    try {
+      const [u, r] = await Promise.all([
+        fetch(`https://api.github.com/users/${USER}`).then((x) => x.ok ? x.json() : Promise.reject(x.status)),
+        fetch(`https://api.github.com/users/${USER}/repos?per_page=100&sort=pushed`).then((x) => x.ok ? x.json() : Promise.reject(x.status)),
+      ]);
+      document.title = `${u.name || u.login} · Portfolio`;
+      $("profile").innerHTML = `
+        <img src="${esc(u.avatar_url)}" alt="">
+        <div>
+          <h1>${esc(u.name || u.login)}</h1>
+          <div class="bio">${esc(u.bio || "Các dự án mình đã xây dựng")}</div>
+          <div class="meta">
+            <a href="${esc(u.html_url)}">@${esc(u.login)}</a>
+            <span>${u.public_repos} repo</span>
+            <span>${u.followers} người theo dõi</span>
+            ${u.location ? `<span>📍 ${esc(u.location)}</span>` : ""}
+          </div>
+        </div>`;
+      repos = r.filter((x) => !x.fork && !x.archived && x.name.toLowerCase() !== `${USER}.github.io`.toLowerCase());
+      const langs = [...new Set(repos.map((x) => x.language).filter(Boolean))].sort();
+      $("lang").innerHTML += langs.map((l) => `<option>${esc(l)}</option>`).join("");
+      render();
+    } catch (e) {
+      $("profile").innerHTML = "";
+      $("status").textContent = `Không tải được dữ liệu GitHub cho "${USER}" (${e}). Kiểm tra lại username.`;
+    }
+  }
+
+  function render() {
+    const q = $("q").value.toLowerCase(), lang = $("lang").value, sort = $("sort").value;
+    const list = repos
+      .filter((r) => (!lang || r.language === lang) &&
+        (r.name + " " + (r.description || "") + " " + (r.topics || []).join(" ")).toLowerCase().includes(q))
+      .sort((a, b) => sort === "stars" ? b.stargazers_count - a.stargazers_count
+        : sort === "name" ? a.name.localeCompare(b.name)
+        : new Date(b.pushed_at) - new Date(a.pushed_at));
+    $("grid").innerHTML = list.map((r) => `
+      <article class="card">
+        <h3><a href="${esc(r.html_url)}">${esc(r.name)}</a></h3>
+        <p>${esc(r.description || "Chưa có mô tả.")}</p>
+        <div class="tags">
+          ${r.language ? `<span class="tag">${esc(r.language)}</span>` : ""}
+          ${(r.topics || []).slice(0, 4).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}
+        </div>
+        <div class="foot">
+          <span>⭐ ${r.stargazers_count} · 🍴 ${r.forks_count}</span>
+          <span>${r.homepage ? `<a href="${esc(r.homepage)}">Demo</a> · ` : ""}${fmt(r.pushed_at)}</span>
+        </div>
+      </article>`).join("");
+    $("status").textContent = list.length ? "" : "Không có dự án phù hợp.";
+  }
+
+  ["q", "lang", "sort"].forEach((id) => $(id).addEventListener("input", render));
+  load();
+</script>
+</body>
+</html>
